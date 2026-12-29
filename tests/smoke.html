@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Growth · Browser checks</title>
+<style>body{font:16px/1.5 system-ui;display:flex;gap:24px}iframe{border:1px solid #acb7ae;min-width:390px}</style>
+<iframe title="390px example" src="../index.html" width="390" height="844"></iframe>
+<section><h1>Two synthetic photo imports</h1><ol></ol></section>
+<script>
+const f=document.querySelector('iframe');
+function report(text){const li=document.createElement('li');li.textContent=text;document.querySelector('ol').append(li)}
+const ok=(value,text)=>{if(!value)throw Error(text);report('Pass · '+text)};
+const fixture=async w=>{
+  const c=document.createElement('canvas'),g=c.getContext('2d');c.width=400;c.height=300;
+  g.fillStyle='white';g.fillRect(0,0,400,300);g.fillStyle='#124f3a';g.fillRect(100,100,w,100);
+  for(const [x,y] of [[50,50],[350,50],[350,250]])g.fillRect(x-2,y-2,4,4);
+  return new File([await new Promise(r=>c.toBlob(r))],'rect.png',{type:'image/png'});
+};
+async function check(){
+ const d=f.contentDocument,id=x=>d.getElementById(x),click=x=>id(x).click(),tool=x=>d.querySelector('[data-tool="'+x+'"]').click();
+ const until=async test=>{for(let n=0;n<180;n++){if(test())return;await new Promise(r=>requestAnimationFrame(r))}throw Error('Could not finish loading the pair')};
+ const setFile=(x,file)=>{const dt=new DataTransfer();dt.items.add(file);id(x).files=dt.files;id(x).dispatchEvent(new Event('change',{bubbles:true}))};
+ function touch(x,y){
+  const c=id('surface'),b=c.getBoundingClientRect(),s=Math.min(b.width/400,b.height/300);
+  for(const type of ['pointerdown','pointerup']) c.dispatchEvent(new PointerEvent(type,{clientX:b.left+b.width/2+(x-200)*s,clientY:b.top+b.height/2+(y-150)*s,pointerType:'touch',pointerId:1,bubbles:true}));
+ }
+ ok(id('reading').textContent==='+23.5%','Synthetic pair starts at +23.5%');
+ ok(id('daily').textContent==='+1.52%' && id('comparison').textContent.startsWith('Within example'), 'Synthetic interval and target');
+ click('new');id('sname').value='Rectangles';id('d0').value='2026-03-07';id('d1').value='2026-03-09';setFile('a0',await fixture(100));setFile('a1',await fixture(125));click('start');
+ await until(()=>id('name').textContent==='Rectangles');
+ ok(!id('dialog').open,'PNG import');
+ // Dispatch test input without a physical pointer. Native pointer capture needs hardware.
+ const surface=id('surface');surface.setPointerCapture=()=>{};
+ for(const i of [0,1]){touch(50,50);touch(350,50);touch(350,250);click('action')}
+ ok(id('alignstatus').textContent.includes('0.0%'),'Six landmarks');
+ for(const i of [0,1]){
+    click('top'+i);tool('auto');touch(145,145);
+    ok(id('reading').textContent==='Awaiting review'&&id('action').textContent==='Approve','Suggestion awaits approval '+(i+1));
+    click('action');
+ }
+ ok(id('reading').textContent==='+25.0%','Width 100 to 125 at equal height gives +25.0%');
+ ok(id('daily').textContent==='+11.80%'&&id('elapsed').textContent==='2 days','Daily equivalent across two dates');
+ click('copy');click('action');ok(id('reading').textContent==='0.0%','Copy aligns the original contour');
+ click('undo');click('undo');ok(id('reading').textContent==='+25.0%','Undo restores the approved comparison');
+ click('editRange');id('lower').value=21;id('upper').value=19;click('applyRange');
+ ok(id('dialog').open&&id('err').textContent.length>0,'Invalid target blocked');
+ id('lower').value=10;id('upper').value=20;click('applyRange');
+ ok(id('comparison').textContent.startsWith('Above your'),'Whole-interval target comparison');
+ d.querySelector('[data-days="3"]').click();
+ const schedule=id('when').value;
+ ok(schedule.endsWith('T09:00')&&id('timer').dataset.state==='upcoming','Timer preset');
+ const a=f.contentWindow.HTMLAnchorElement.prototype,original=a.click;
+ let data;
+ a.click=function(){data=fetch(this.href).then(r=>r.blob())};
+ click('calendar');const event=await (await data).text();
+ ok(event.includes('BEGIN:VALARM')&&event.includes('Rectangles')&&!event.includes('image/png'),'Calendar alert has no images');
+ click('save');const blob=await data;a.click=original;
+ click('demo');setFile('file',new File([blob],'roundtrip.growth.json',{type:'application/json'}));
+ await until(()=>id('name').textContent==='Rectangles');
+ ok(id('reading').textContent==='+25.0%','Pair export and reload');
+ ok(id('when').value===schedule && id('comparison').textContent.startsWith('Above your'),'Timer and target round trip');
+ click('new');click('carry');id('d1').value='2026-03-11';setFile('a1',await fixture(150));id('sname').value='Continued';click('start');
+ await until(()=>id('name').textContent==='Continued');
+ touch(50,50);touch(350,50);touch(350,250);click('action');tool('auto');touch(145,145);click('action');
+ ok(id('reading').textContent==='+20.0%','Reusing last photo compares 125 to 150');
+ ok(id('previous').textContent.includes('+11.80%')&&!id('previous').hidden&&id('when').value===''&&id('gauge').hidden,'Carry previous pace only');
+ click('editRange');id('endDate').value='2026-03-09';click('applyRange');
+ ok(id('daily').textContent==='—'&&id('previous').hidden,'Same-day pair withholds rates');
+ ok(d.documentElement.scrollWidth<=390,'No horizontal overflow at 390px');
+ // Save current state before switching to a brand new, one-photo study.
+ a.click=function(){data=fetch(this.href).then(r=>r.blob())};
+ click('save');await data;click('demo');click('new');
+ id('sname').value='Baseline';id('d0').value='2026-01-10';setFile('a0',await fixture(100));click('start');
+ await until(()=>id('name').textContent==='Baseline');
+ ok(id('analyzer').hidden&&id('saveLabel').textContent==='Save baseline','One photo has no invented comparison');
+ touch(50,50);touch(350,50);touch(350,250);click('action');
+ tool('auto');touch(145,145);click('action');
+ d.querySelector('[data-days="1"]').click();
+ const followup=id('when').value;
+ click('save');const baseline=await data;a.click=original;
+ click('demo');setFile('file',new File([baseline],'baseline.growth.json',{type:'application/json'}));
+ await until(()=>id('name').textContent==='Baseline');
+ ok(id('when').value===followup&&id('f0').innerText.includes('Approved'),'Baseline reload includes marks and time');
+ click('addLater');id('d1').value='2026-01-11';setFile('a1',await fixture(125));click('start');
+ await until(()=>!id('dialog').open);
+ touch(50,50);touch(350,50);touch(350,250);click('action');tool('auto');touch(145,145);click('action');
+ ok(id('daily').textContent==='+25.00%'&&id('when').value===''&&!id('analyzer').hidden,'First return completes the pair and clears the reminder');
+ report('All checks complete');
+}
+f.onload=()=>check().catch(e=>report('FAIL · '+e.message));
+</script></html>
