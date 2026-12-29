@@ -12,11 +12,11 @@
 <div class="brand"><svg viewBox="0 0 40 40" width="37" height="37" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 33Q1 7 35 4Q36 37 5 33ZM6 33 30 9M14 25V13M14 25H27M21 18V9M21 18H32"/></svg> Growth <small>Hyphal Farms</small></div>
 <button id="help" class="plain" data-i="help">Guide</button>
 <button id="open" class="plain" data-i="folder">Open</button>
-<button id="save" data-i="save">Save pair</button>
+<button id="save" data-i="save"><span id="saveLabel">Save pair</span></button>
 <input hidden id="file" type="file" accept=".json,application/json">
 </nav></header>
 <main>
-<div class="title"><div><span class="eyebrow" id="eyebrow">Synthetic example</span><h1 id="name">Leaf study</h1></div><button id="new" class="solid" data-i="upload">Use my photos</button></div>
+<div class="title"><div><span class="eyebrow" id="eyebrow">Synthetic example</span><h1 id="name">Leaf study</h1></div><div class="titleActions"><button id="next" data-i="clock"><span id="nextLabel">Set check-in</span></button><button id="new" class="solid" data-i="upload">Use my photos</button></div></div>
 <div class="layout">
 <section class="board">
 <div class="tools" id="tools">
@@ -41,22 +41,49 @@
 </section>
 <aside>
 <section class="photos">
-<div class="asidehead"><h2>Photo pair</h2><button id="swap" class="plain" title="Switch earlier and later" aria-label="Switch earlier and later" data-i="swap"></button></div>
+<div class="asidehead"><h2 id="pairTitle">Photo pair</h2><button id="swap" class="plain" title="Switch earlier and later" aria-label="Switch earlier and later" data-i="swap"></button></div>
 <button id="f0" class="photo"><img alt=""><span><strong>Earlier</strong><small></small></span><i></i></button>
+<button id="addLater" class="solid" hidden>Add follow-up photo</button>
 <button id="f1" class="photo"><img alt=""><span><strong>Later</strong><small></small></span><i></i></button>
-<div class="tog"><label><input id="ghost" type="checkbox" checked> Other outline</label><button id="copy" class="link">Copy to edit</button></div>
+<div class="tog" id="pairOptions"><label><input id="ghost" type="checkbox" checked> Other outline</label><button id="copy" class="link">Copy to edit</button></div>
 </section>
 <section class="results">
 <div class="asidehead"><h2>Outlined area</h2><button id="info" class="plain" data-i="help" aria-label="How area is calculated"></button></div>
 <div id="reading" aria-live="polite"></div>
 <div id="detail"></div>
+<button id="goAnalysis" class="link">View growth analyzer ↓</button>
 <div id="alignstatus"></div>
 <button id="check" data-i="target">Check alignment</button>
 </section>
-<div class="privacy"><span data-i="lock"></span>Local only. Save a pair to keep your edits.</div>
+<div class="privacy"><span data-i="lock"></span>Local only. Save a file to keep your edits.</div>
 </aside>
 </div>
-<footer><span>Hyphal Farms &nbsp; / &nbsp; Growth 0.1</span><button id="demo" class="link">Reset to example</button></footer>
+<div class="insights">
+<section id="analyzer">
+  <div class="asidehead"><h2>Growth analyzer</h2><button id="editRange" class="link">Dates &amp; target</button></div>
+  <div class="measures">
+    <div><small>Time between photos</small><strong id="elapsed"></strong></div>
+    <div><small>Area change</small><strong id="actual"></strong></div>
+    <div><small>Daily average</small><strong id="daily"></strong></div>
+  </div>
+  <p id="previous" hidden></p>
+  <div id="comparison" aria-live="polite"></div>
+  <div id="gauge" hidden aria-hidden="true"><span id="band"></span><i id="marker"></i></div>
+  <p id="rangeNote" class="note"></p>
+</section>
+<section id="schedule">
+  <div class="asidehead"><h2>Next check-in</h2><button class="link" id="clearWhen" hidden>Clear</button></div>
+  <div id="timer">Choose your next photo time</div>
+  <div class="quick" aria-label="Days from today">
+    <button data-days="1">Tomorrow</button><button data-days="3">In 3 days</button><button data-days="7">In a week</button>
+  </div>
+  <div class="dateRow"><input type="datetime-local" aria-label="Next photo in local time" id="when"><button id="setWhen" class="solid">Set time</button></div>
+  <p id="timeError" role="alert" hidden></p>
+  <button id="calendar" data-i="calendar" hidden>Download calendar reminder</button>
+  <p class="note" id="timeNote">Times are local. Import the calendar file for an alert outside this tab.</p>
+</section>
+</div>
+<footer><span>Hyphal Farms &nbsp; / &nbsp; Growth 0.2</span><button id="demo" class="link">Reset to example</button></footer>
 </main>
 <dialog id="dialog"><form id="form">
 <div class="asidehead"><h2 id="dt"></h2><button class="plain" type="button" id="close" aria-label="Close">×</button></div>
@@ -65,16 +92,34 @@
 <label id="carryrow" hidden><input type="checkbox" id="carry"> Start with the last photo and its marks</label>
 <div class="inputs">
 <label>Earlier photo<input type="file" accept="image/*" id="a0"></label><label>Date, if known<input type="date" id="d0"></label>
-<label>Later photo<input type="file" accept="image/*" id="a1"></label><label>Date, if known<input type="date" id="d1"></label>
+<label><span id="laterLabel">Later photo (optional)</span><input type="file" accept="image/*" id="a1"></label><label>Date, if known<input type="date" id="d1"></label>
 </div>
-<p>Use the same view with three fixed landmarks around your subject. Photos are resized locally to 1,800 px on the long side at most. Keep your originals.</p>
-<button id="start" class="solid" type="submit">Compare photos</button>
+<p>Start with one photo or compare two. Include three fixed landmarks. Keep your originals. This app stores resized copies up to 1,800 px on the long side.</p>
+<button id="start" class="solid" type="submit">Continue</button>
+</div>
+<div id="settings" hidden>
+  <p>Dates let Growth calculate the average daily change in the visible area you traced.</p>
+  <div class="fields">
+    <label>Earlier date<input type="date" id="startDate"></label>
+    <label>Later date<input type="date" id="endDate"></label>
+  </div>
+  <h3>Expected change over the full interval</h3>
+  <p>Optional. Use your own low and high estimates for these two dates. Negative values mean a smaller outline. Clear both fields to remove the target.</p>
+  <div class="fields">
+    <label>Low (%)<input type="number" step="any" min="-100" max="1000000" id="lower"></label>
+    <label>High (%)<input type="number" step="any" min="-100" max="1000000" id="upper"></label>
+  </div>
+  <p class="note">A target describes the change you expect to see. It cannot establish health.</p>
+  <button id="applyRange" type="submit" class="solid">Apply</button>
 </div>
 <div id="guide">
+<p>Have just one photo? Add it as the earlier photo, set a check-in and save the baseline. Next time, open that file and choose Add follow-up photo.</p>
 <p><b>1. Match the view.</b> Choose Align and tap the same three fixed spots in the same order on each photo. Use a wide triangle on a rigid, flat reference in the subject’s plane. Drag a numbered mark to refine it.</p>
 <p><b>2. Mark an edge.</b> Suggest selects one connected light or dark patch when you tap inside it. Use plain, contrasting backgrounds. Verify the line, including any missed gaps. Alternatively, drag an oval or box, or tap points in Trace.</p>
 <p><b>3. Refine.</b> In Edit, drag a handle, tap a line to insert a point, or move the whole outline from inside. Arrow buttons move one working pixel. Zoom in for closely spaced points and pan from outside the outline.</p>
 <p><b>4. Compare.</b> Approve each outline. The dashed line is the other day's boundary. Copy it to start an edit if needed. Save pair downloads a private JSON file with both photos, dates and geometry. Open reloads it. In Use my photos, you can reuse your last photo and its marks for the next comparison. There is no cloud backup.</p>
+<p><b>5. Review the pace.</b> In Growth analyzer, choose Dates &amp; target. The daily average is the constant compounded rate that connects the two measurements. The target applies to the entire interval. When you reuse a dated, approved comparison, its daily pace is available for reference.</p>
+<p><b>6. Plan a return.</b> Set one local check-in and save the pair. For an alert when the tab is closed, download the event and import it in your calendar. If you change the time, update the imported event separately.</p>
 </div>
 <div id="math">
 <p>The first two landmarks match position, angle and scale. The third checks for mismatch. A miss over 2% of the first two marks’ separation hides the comparison. This is a trial cutoff, not an accuracy guarantee.</p>
@@ -87,5 +132,8 @@
 <script src="geometry.js"></script>
 <script src="outline.js"></script>
 <script src="example.js"></script>
+<script src="analysis.js"></script>
+<script src="checkin.js"></script>
+<script src="review.js"></script>
 <script src="app.js"></script>
 </body></html>

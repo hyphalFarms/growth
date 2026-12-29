@@ -28,3 +28,4 @@ DerivedData/
 __pycache__/
 *.growth.json
 Growth.html
+*-check.ics

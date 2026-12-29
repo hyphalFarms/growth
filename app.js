@@ -1,6 +1,8 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const icons={
+ clock:'M12 2a10 10 0 1 1 0 20 10 10 0 1 1 0-20M12 6v6l4 2',
+ calendar:'M4 5h16v16H4zM8 3v4m8-4v4M4 10h16M9 15l2 2 4-4',
  help:'M12 2a10 10 0 1 1 0 20 10 10 0 1 1 0-20M9 9a3 3 0 1 1 4 2.8q-1 .5-1 2M12 17v.1',
  folder:'M3 6q0-2 2-2h5l2 3h8q1 0 1 2v10H3zM3 10h18', save:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',upload:'M12 16V4m-5 5 5-5 5 5M4 15v5h16v-5',
  edit:'M4 3l16 8-7 2-2 7zM14 14l6 6',auto:'M3 19 15 7l3 3L6 22zM11 11l3 3M6 2v6M3 5h6M20 1v4M18 3h4M19 15v6M16 18h6',
@@ -13,7 +15,7 @@ document.querySelectorAll('[data-i]').forEach(el=>{
  if(!el.hasAttribute('aria-label')&&el.textContent)el.setAttribute('aria-label',el.textContent);
  el.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" viewBox="0 0 24 24"><path d="'+icons[el.dataset.i]+'"/></svg>');
 });
-let frames,active,mode,sel,dirty=false,example,study,drag=null,undo=[],draft=false,warning='',zoom=1,pan,view,noticeTimer;
+let plan,frames,active,mode,sel,dirty=false,example,study,drag=null,undo=[],draft=false,warning='',zoom=1,pan,view,noticeTimer;
 const canvas=$('surface'),ctx=canvas.getContext('2d'),colors=['#c45712','#006c5a'];
 const cur=()=>frames[active],other=()=>frames[1-active],fit=()=>{zoom=1;pan={x:0,y:0}};
 const coords=()=>mode==='align'?cur().refs:cur().p;
@@ -28,24 +30,43 @@ const pretty=d=>d?new Date(d+'T12:00:00').toLocaleDateString('en-US',{month:'sho
 function notify(s){clearTimeout(noticeTimer);$('toast').textContent=s;$('toast').hidden=false;noticeTimer=setTimeout(()=>$('toast').hidden=true,3400)}
 function changeMode(m){mode=m;sel=-1;draft=false;drag=null;warning='';$('glass').hidden=true}
 function choose(i,m='edit'){active=i;changeMode(m);fit();update()}
-function load(fs,title,sample){
- frames=fs;study=title;example=sample;undo=[];dirty=false;
- $('name').textContent=title;$('eyebrow').textContent=sample?'Synthetic example':'Local photo pair';
- $('ghost').checked=true;
- frames.forEach((f,i)=>$('f'+i).querySelector('img').src=f.img.toDataURL('image/jpeg',.7));
- choose(1);
+const single=()=>!frames[1].img;
+function thumbnails(){
+ frames.forEach((f,i)=>{
+   const tag=$('f'+i).querySelector('img');
+   if(f.img)tag.src=f.img.toDataURL('image/jpeg',.7);
+   else tag.removeAttribute('src');
+ });
 }
-function sample(){load([specimen(0),specimen(1)],'Leaf study',true)}
+function load(fs,title,sample,settings){
+ if(fs.length===1)fs.push({img:null,date:'',p:[],refs:[],approved:false});
+ plan=Review.restore(settings,fs);
+ Review.sync(plan.when);
+ frames=fs;study=title;example=sample;undo=[];dirty=false;
+ $('name').textContent=title;
+ $('eyebrow').textContent=sample?'Synthetic example':single()?'First observation':'Local photo pair';
+ $('ghost').checked=true;
+ for(const id of ['f1','swap','top1','pairOptions','goAnalysis','analyzer'])$(id).hidden=single();
+ $('addLater').hidden=!single();
+ $('saveLabel').textContent=single()?'Save baseline':'Save pair';
+ $('save').setAttribute('aria-label',$('saveLabel').textContent);
+ $('pairTitle').textContent=single()?'Baseline':'Photo pair';
+ $('schedule').classList.toggle('solo',single());
+ thumbnails();
+ choose(single()?0:1);
+}
+function sample(){load([specimen(0),specimen(1)],'Leaf study',true,{target:{low:15,high:25}})}
 function saveStep(){
- undo.push({frames:frames.map(f=>({...f,p:clone(f.p),refs:clone(f.refs)})),active,mode,sel,draft,warning});
+ undo.push({target:plan.target,prior:plan.prior,frames:frames.map(f=>({...f,p:clone(f.p),refs:clone(f.refs)})),active,mode,sel,draft,warning});
  if(undo.length>32)undo.shift();
  dirty=true;
 }
 $('undo').onclick=()=>{
  const z=undo.pop();if(!z)return;
  if(active!==z.active)fit();
+ plan.target=z.target;plan.prior=z.prior;
  ({frames,active,mode,sel,draft,warning}=z);
- frames.forEach((f,i)=>$('f'+i).querySelector('img').src=f.img.toDataURL('image/jpeg',.7));dirty=true;update();
+ thumbnails();dirty=true;update();
 };
 function line(p,color,dash=false,closed=true){
  if(!p.length)return;
@@ -113,11 +134,18 @@ function update(){
  $('detail').textContent=r!==null?(example?'Simulated change in projected area.':'Later vs. earlier, adjusted for image scale.'):!t.ok?'Match three landmarks before comparing.':'Approve both outlines for a relative area.';
  $('alignstatus').textContent=t.ok?'Third mark offset '+(t.error*100).toFixed(1)+'% of reference span. '+(example?'Demo landmarks preset.':'Check lighting and viewpoint by eye.'):t.reason;
  $('check').textContent=mode==='align'?'Back to outline':t.ok?'Check alignment':'Match landmarks';
+ if(single()){
+   $('reading').textContent='First photo';
+   $('detail').textContent='Add the next photo to compare the same outline.';
+   $('alignstatus').textContent=f.refs.length+' of 3 landmarks placed. Save this baseline before leaving.';
+   $('check').textContent=mode==='align'?'Back to outline':'Edit landmarks';
+ } else Review.render(r,frames,plan,example);
  const ok=valid(f.p);
  let msg='',act='';
  if(mode==='align'){
    msg=f.refs.length<3?'Tap fixed landmark '+(f.refs.length+1)+' of 3. Match the same order on both photos.':'Drag marks to refine. '+(t.ok?'Landmarks agree.':t.reason);
-   if(f.refs.length===3)act=other().refs.length<3?'Next photo':'Done';
+   if(f.refs.length===3)act=single()||other().refs.length===3?'Done':'Next photo';
+   if(single()&&f.refs.length===3)msg='Baseline landmarks placed. Drag a point to refine it.';
  }else if(mode==='auto')msg='Tap inside one light or dark shape against a plain background.';
  else if(mode==='oval'||mode==='box')msg='Drag a '+(mode==='box'?'box':'bounding box for the oval')+'. Then refine its points.';
  else if(mode==='polygon'){
@@ -127,6 +155,7 @@ function update(){
    msg=sel>=0?'Point '+(sel+1)+' of '+f.p.length+'. Nudge one working pixel.':f.p.length?warning||'Drag a dot to refine the edge. Tap a line to add a point.':'Try Suggest, trace points or drop a shape.';
    if(f.p.length&&!ok)msg='Separate overlapping points and untangle crossed edges.';
    if(ok&&!f.approved)act='Approve';
+   else if(f.approved&&single())act='Plan check-in';
    else if(f.approved&&(!other().approved||example))act='View '+(active?'earlier':'later');
  }
  $('tune').hidden=sel<0||!coords()[sel]||!['align','edit','polygon'].includes(mode);
@@ -134,9 +163,9 @@ function update(){
  $('hint').textContent=msg;paint();
 }
 $('action').onclick=()=>{
- if(mode==='align'){if(other().refs.length<3)choose(1-active,'align');else choose(cur().p.length||other().p.length?active:0);return}
+ if(mode==='align'){if(single())return choose(0);if(other().refs.length<3)choose(1-active,'align');else choose(cur().p.length||other().p.length?active:0);return}
  if(mode==='polygon'){changeMode('edit');update();return}
- if(cur().approved){choose(1-active);return}
+ if(cur().approved){if(single())$('next').click();else choose(1-active);return}
  if(!valid(cur().p))return;
  saveStep();cur().approved=true;sel=-1;warning='';update();notify('Outline approved');
 };
@@ -151,7 +180,7 @@ $('copy').onclick=()=>{
  saveStep();cur().p=p;cur().approved=false;changeMode('edit');warning='Copied from the other photo. Adjust to match this edge.';update()
 };
 $('swap').onclick=()=>{
- saveStep();frames.reverse();frames.forEach((f,i)=>$('f'+i).querySelector('img').src=f.img.toDataURL('image/jpeg',.7));choose(1);
+ saveStep();plan.target=plan.prior=null;frames.reverse();thumbnails();choose(1);
 };
 function magnify(v){const m=clip(v,1,8);pan.x*=m/zoom;pan.y*=m/zoom;zoom=m;if(zoom===1)fit();paint()}
 $('plus').onclick=()=>magnify(zoom*1.6);$('minus').onclick=()=>magnify(zoom/1.6);$('fit').onclick=()=>{fit();paint()};
@@ -167,7 +196,7 @@ $('remove').onclick=()=>{
  saveStep();coords().splice(sel,1);if(mode!=='align')cur().approved=false;sel=-1;update();
 };
 document.addEventListener('keydown',e=>{
- if($('dialog').open)return;
+ if($('dialog').open||e.target.tagName==='INPUT')return;
  if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();$('undo').click();return}
  const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowDown:[0,1],ArrowUp:[0,-1]}[e.key];
  if(d&&sel>=0){e.preventDefault();nudge(...d)}
@@ -261,10 +290,13 @@ function end(e,cancel=false){
 canvas.onpointerup=e=>end(e);canvas.onpointercancel=e=>end(e,true);
 new ResizeObserver(paint).observe($('stage'));
 function modal(id,title){
- for(const key of ['newbody','guide','math'])$(key).hidden=key!==id;
+ for(const key of ['newbody','guide','math','settings'])$(key).hidden=key!==id;
+ for(const field of document.querySelectorAll('#form input'))field.disabled=field.closest('[hidden]')!==null;
+ if(id==='newbody')carry();
  $('dt').textContent=title;$('err').textContent='';$('dialog').showModal();
 }
-$('summary').onclick=()=>document.querySelector('.results').scrollIntoView({block:'center'});
+$('summary').onclick=$('goAnalysis').onclick=()=>$('analyzer').scrollIntoView({block:'center'});
+$('next').onclick=()=>$('schedule').scrollIntoView({block:'center'});
 $('info').onclick=()=>modal('math','About the comparison');
 $('help').onclick=()=>modal('guide','Working with a pair');
 $('close').onclick=()=>$('dialog').close();
@@ -272,6 +304,7 @@ function safeToLeave(){return !dirty||confirm('Replace this pair? Save a copy fi
 $('demo').onclick=()=>{if(safeToLeave())sample()};
 function carry(){
  const yes=$('carry').checked&&!example;
+ $('laterLabel').textContent=yes?'Later photo':'Later photo (optional)';
  $('a0').disabled=$('d0').disabled=yes;
  $('a0').closest('label').hidden=$('d0').closest('label').hidden=yes;
  if(yes&&!$('sname').value)$('sname').value=study;
@@ -279,9 +312,10 @@ function carry(){
 $('carry').onchange=carry;
 $('new').onclick=()=>{
  $('carryrow').hidden=example;
- if(example)$('carry').checked=false;
+ $('carry').checked=single();
  carry();modal('newbody','Start a comparison');
 };
+$('addLater').onclick=()=>$('new').click();
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=true}});
 async function decode(src){
  const im=new Image();im.src=src;
@@ -293,29 +327,41 @@ async function decode(src){
 }
 async function readPhoto(input){
  const file=input.files[0];
- if(!file)throw Error('Choose both photos.');
+ if(!file)throw Error('Choose a photo in the required field.');
  if(!/^image\/(jpeg|jpg|png|webp|avif|heic|heif|gif|bmp)$/i.test(file.type))throw Error('Choose a raster photo, such as JPEG or PNG.');
  if(file.size>30000000)throw Error('Use photos smaller than 30 MB each.');
  const url=URL.createObjectURL(file);try{return await decode(url)}finally{URL.revokeObjectURL(url)}
 }
 $('form').onsubmit=async e=>{
- e.preventDefault();if($('newbody').hidden)return;
+ e.preventDefault();
+ if(!$('settings').hidden){
+  try{applySettings()}catch(error){$('err').textContent=error.message}
+  return;
+ }
+ if($('newbody').hidden)return;
  $('start').disabled=true;
  try{
-  const reuse=$('carry').checked&&!example,firstDate=reuse?frames[1].date:$('d0').value;
+  const reuse=$('carry').checked&&!example,baseline=frames[single()?0:1];
+  const firstDate=reuse?baseline.date:$('d0').value;
+  const hasLater=!!$('a1').files[0];
+  if(!hasLater&&(reuse||$('d1').value))throw Error('Choose the later photo or start with just the earlier photo and its date.');
+  if([firstDate,$('d1').value].some(date=>date && Analysis.day(date)===null))throw Error('Use a valid photo date.');
   if(firstDate&&$('d1').value&&firstDate>$('d1').value)throw Error('Set the earlier date first.');
-  const fs=reuse?[frames[1]]:[];
-  for(let i of (reuse?[1]:[0,1]))fs.push({img:await readPhoto($('a'+i)),date:$('d'+i).value,p:[],refs:[],approved:false});
-  if(!$('dialog').open||!safeToLeave())return;
-  load(fs,$('sname').value.trim()||'Photo study',false);choose(reuse&&fs[0].refs.length===3?1:0,'align');$('dialog').close();$('form').reset();
+  const fs=reuse?[baseline]:[];
+  for(let i of (reuse?[1]:hasLater?[0,1]:[0]))fs.push({img:await readPhoto($('a'+i)),date:$('d'+i).value,p:[],refs:[],approved:false});
+  if(!$('dialog').open||(!(reuse&&single())&&!safeToLeave()))return;
+  const prior=reuse?Analysis.carry(G.change(frames),frames[0].date,frames[1].date):null;
+  load(fs,$('sname').value.trim()||'Photo study',false,{prior});
+  dirty=true;
+  choose(reuse&&fs[0].refs.length===3?1:0,'align');
+  $('dialog').close();$('form').reset();
+  if(single())notify('First photo ready. Set your check-in and save the baseline.');
  }catch(error){$('err').textContent=error.message}finally{$('start').disabled=false}
 };
 $('save').onclick=()=>{
- const pack={schema:'growth/1',study,example,frames:frames.map(f=>({...f,img:f.img.toDataURL('image/png')}))};
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(pack)],{type:'application/json'}));
- a.download=(study.replace(/[^a-z0-9]+/gi,'-').slice(0,42)||'growth')+'.growth.json';
- document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
- dirty=false;notify('Pair export requested. Keep the JSON private.');
+ const pack={schema:single()?'growth/baseline/1':'growth/1',study,example,plan,frames:frames.filter(f=>f.img).map(f=>({...f,img:f.img.toDataURL('image/png')}))};
+ download(JSON.stringify(pack),'application/json','.growth.json');
+ dirty=false;notify('Export requested. Keep the JSON private.');
 };
 $('open').onclick=()=>$('file').click();
 $('file').onchange=async e=>{
@@ -323,7 +369,8 @@ $('file').onchange=async e=>{
  try{
    if(file.size>48000000)throw Error();
    const data=JSON.parse(await file.text());
-   if(data.schema!=='growth/1'||!Array.isArray(data.frames)||data.frames.length!==2||typeof data.study!=='string')throw Error();
+   const count=data.schema==='growth/1'?2:data.schema==='growth/baseline/1'?1:0;
+   if(!count||!Array.isArray(data.frames)||data.frames.length!==count||typeof data.study!=='string')throw Error();
    const fs=[];
    for(const z of data.frames){
      if(typeof z.img!=='string'||!z.img.startsWith('data:image/png;base64,iVBORw0KGgo')||typeof z.date!=='string'||(z.date&&!/^\d{4}-\d\d-\d\d$/.test(z.date)))throw Error();
@@ -335,7 +382,64 @@ $('file').onchange=async e=>{
      const p=points(z.p,128);
      fs.push({img,date:z.date,refs:points(z.refs,3),p,approved:z.approved===true&&valid(p)});
    }
-   if(safeToLeave())load(fs,data.study.slice(0,55),data.example===true);
+   if(fs.some(f=>f.date && Analysis.day(f.date)===null))throw Error();
+   if(safeToLeave())load(fs,data.study.slice(0,55),count===2&&data.example===true,data.plan);
  }catch{notify('Choose a valid Growth pair JSON file.')}
 };
+
+function download(data,type,suffix){
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([data],{type}));
+ a.download=(study.replace(/[^a-z0-9]+/gi,'-').slice(0,42)||'growth')+suffix;
+ document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+}
+$('editRange').onclick=()=>{
+ $('startDate').value=frames[0].date;
+ $('endDate').value=frames[1].date;
+ $('lower').value=plan.target?.low??'';
+ $('upper').value=plan.target?.high??'';
+ modal('settings','Dates & target');
+};
+function applySettings(){
+ const start=$('startDate').value,end=$('endDate').value;
+ if([start,end].some(d=>d && Analysis.day(d)===null))throw Error('Choose valid photo dates.');
+ const days=Analysis.interval(start,end);
+ if(days<0)throw Error('Check the date order.');
+ const target=$('lower').value||$('upper').value ?
+   Analysis.range($('lower').valueAsNumber,$('upper').valueAsNumber):null;
+ if(target&&!(days>0))throw Error('A target needs two distinct dates in order. Clear both percentages to compare undated photos.');
+ saveStep();
+ if(start!==frames[0].date)plan.prior=null;
+ frames[0].date=start;frames[1].date=end;plan.target=target;
+ $('dialog').close();update();
+}
+function setWhen(value){
+ try {
+   if(value&&Checkin.status(value).state!=='upcoming')throw Error('Choose a future date and time.');
+   plan.when=value;dirty=true;Review.sync(value);
+   notify(value?'Check-in set. Save your file to keep it.':'Timer cleared. Remove any imported calendar event separately.');
+ } catch(error){
+   $('timeError').textContent=error.message;
+   $('timeError').hidden=false;
+ }
+}
+$('setWhen').onclick=()=>{
+ if(!$('when').value){
+   $('timeError').textContent='Choose a date and time first.';$('timeError').hidden=false;return;
+ }
+ setWhen($('when').value);
+};
+$('clearWhen').onclick=()=>setWhen('');
+document.querySelectorAll('[data-days]').forEach(b=>b.onclick=()=>{
+ setWhen(Checkin.after(Review.today(),Number(b.dataset.days)));
+});
+$('calendar').onclick=()=>{
+ if(!plan.when||Checkin.status(plan.when).state!=='upcoming')return Review.tick(plan.when);
+ if($('when').value!==plan.when)return notify('Set the edited time before exporting.');
+ download(Checkin.ics(plan.when,study),'text/calendar;charset=utf-8','-check.ics');
+ notify('Import the event in your calendar and check the alert.');
+};
+function refreshClock(){if(plan?.when)Review.tick(plan.when)}
+setInterval(refreshClock,15000);
+document.addEventListener('visibilitychange',refreshClock);
 sample();
