@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f7f8f4">
+<title>Growth · Hyphal Farms</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><nav>
+<div class="brand"><svg viewBox="0 0 40 40" width="37" height="37" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 33Q1 7 35 4Q36 37 5 33ZM6 33 30 9M14 25V13M14 25H27M21 18V9M21 18H32"/></svg> Growth <small>Hyphal Farms</small></div>
+<button id="help" class="plain" data-i="help">Guide</button>
+<button id="open" class="plain" data-i="folder">Open</button>
+<button id="save" data-i="save">Save pair</button>
+<input hidden id="file" type="file" accept=".json,application/json">
+</nav></header>
+<main>
+<div class="title"><div><span class="eyebrow" id="eyebrow">Synthetic example</span><h1 id="name">Leaf study</h1></div><button id="new" class="solid" data-i="upload">Use my photos</button></div>
+<div class="layout">
+<section class="board">
+<div class="tools" id="tools">
+<button data-tool="edit" data-i="edit">Edit</button>
+<button data-tool="auto" data-i="auto">Suggest</button>
+<button data-tool="polygon" data-i="poly">Trace</button>
+<button data-tool="oval" data-i="oval">Oval</button>
+<button data-tool="box" data-i="box">Box</button>
+<button data-tool="align" data-i="target">Align</button>
+<button class="plain" id="undo" title="Undo" aria-label="Undo last edit" data-i="undo"></button>
+</div>
+<div id="stage">
+<canvas id="surface" aria-label="Photo outline editor. Drag handles or select one to fine-tune it."></canvas>
+<div class="switch"><button id="top0">Earlier</button><button id="top1">Later</button></div>
+<button id="summary" hidden></button>
+<div class="zoom"><button id="minus" aria-label="Zoom out">−</button><button id="fit" title="Fit photo">1×</button><button id="plus" aria-label="Zoom in">+</button></div>
+<canvas id="glass" width="240" height="240" hidden></canvas>
+</div>
+<div class="instructions"><div id="hint" aria-live="polite"></div><div id="tune">
+<button data-move="-1,0" aria-label="Left one pixel">←</button><button data-move="1,0" aria-label="Right one pixel">→</button><button data-move="0,-1" aria-label="Up one pixel">↑</button><button data-move="0,1" aria-label="Down one pixel">↓</button><button id="remove" title="Remove selected point" aria-label="Remove selected point" data-i="trash"></button></div>
+<button id="action" class="solid"></button></div>
+</section>
+<aside>
+<section class="photos">
+<div class="asidehead"><h2>Photo pair</h2><button id="swap" class="plain" title="Switch earlier and later" aria-label="Switch earlier and later" data-i="swap"></button></div>
+<button id="f0" class="photo"><img alt=""><span><strong>Earlier</strong><small></small></span><i></i></button>
+<button id="f1" class="photo"><img alt=""><span><strong>Later</strong><small></small></span><i></i></button>
+<div class="tog"><label><input id="ghost" type="checkbox" checked> Other outline</label><button id="copy" class="link">Copy to edit</button></div>
+</section>
+<section class="results">
+<div class="asidehead"><h2>Outlined area</h2><button id="info" class="plain" data-i="help" aria-label="How area is calculated"></button></div>
+<div id="reading" aria-live="polite"></div>
+<div id="detail"></div>
+<div id="alignstatus"></div>
+<button id="check" data-i="target">Check alignment</button>
+</section>
+<div class="privacy"><span data-i="lock"></span>Local only. Save a pair to keep your edits.</div>
+</aside>
+</div>
+<footer><span>Hyphal Farms &nbsp; / &nbsp; Growth 0.1</span><button id="demo" class="link">Reset to example</button></footer>
+</main>
+<dialog id="dialog"><form id="form">
+<div class="asidehead"><h2 id="dt"></h2><button class="plain" type="button" id="close" aria-label="Close">×</button></div>
+<div id="newbody">
+<label>Study name<input type="text" id="sname" maxlength="55" placeholder="Window cactus"></label>
+<label id="carryrow" hidden><input type="checkbox" id="carry"> Start with the last photo and its marks</label>
+<div class="inputs">
+<label>Earlier photo<input type="file" accept="image/*" id="a0"></label><label>Date, if known<input type="date" id="d0"></label>
+<label>Later photo<input type="file" accept="image/*" id="a1"></label><label>Date, if known<input type="date" id="d1"></label>
+</div>
+<p>Use the same view with three fixed landmarks around your subject. Photos are resized locally to 1,800 px on the long side at most. Keep your originals.</p>
+<button id="start" class="solid" type="submit">Compare photos</button>
+</div>
+<div id="guide">
+<p><b>1. Match the view.</b> Choose Align and tap the same three fixed spots in the same order on each photo. Use a wide triangle on a rigid, flat reference in the subject’s plane. Drag a numbered mark to refine it.</p>
+<p><b>2. Mark an edge.</b> Suggest selects one connected light or dark patch when you tap inside it. Use plain, contrasting backgrounds. Verify the line, including any missed gaps. Alternatively, drag an oval or box, or tap points in Trace.</p>
+<p><b>3. Refine.</b> In Edit, drag a handle, tap a line to insert a point, or move the whole outline from inside. Arrow buttons move one working pixel. Zoom in for closely spaced points and pan from outside the outline.</p>
+<p><b>4. Compare.</b> Approve each outline. The dashed line is the other day's boundary. Copy it to start an edit if needed. Save pair downloads a private JSON file with both photos, dates and geometry. Open reloads it. In Use my photos, you can reuse your last photo and its marks for the next comparison. There is no cloud backup.</p>
+</div>
+<div id="math">
+<p>The first two landmarks match position, angle and scale. The third checks for mismatch. A miss over 2% of the first two marks’ separation hides the comparison. This is a trial cutoff, not an accuracy guarantee.</p>
+<p>Growth converts the later polygon into earlier image coordinates and compares the two enclosed areas. A 10% increase in apparent width and height alone gives 21% more area.</p>
+<p>Outlines describe visible projected area only. Glare, shadows, curved containers, tilt and changes in pose can fool the comparison. Lighting is not corrected. Use the same marking rule on both dates. Including the stem in just one outline changes the result. Small differences have no validated significance.</p>
+</div>
+<p id="err" role="alert"></p>
+</form></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="geometry.js"></script>
+<script src="outline.js"></script>
+<script src="example.js"></script>
+<script src="app.js"></script>
+</body></html>

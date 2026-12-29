@@ -26,3 +26,5 @@ DerivedData/
 .build/
 .venv/
 __pycache__/
+*.growth.json
+Growth.html
